@@ -1,12 +1,12 @@
 ## How to run:
 
 * Go into the folder `scanner/` and type:
-
-        $ make
-        gcc -c -Wall error.c
-        gcc main.o token.o error.o reader.o -o scanner.out
-        $ ./scanner.out <path-to-test-file>
-
+```
+$ make
+gcc -c -Wall error.c
+gcc main.o token.o error.o reader.o -o scanner.out
+$ ./scanner.out <path-to-test-file>
+```
 ## Important files:
 * **error.h** and **error.c**
     Methods dealing with throwing error messages and printing assertions
