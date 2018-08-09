@@ -1,9 +1,9 @@
 ## What does it do?
 
-* Scanner "scans" the input file character by character.
-* The result is a list of "tokens", the smallest units in a compiler, to feed into the parser.
+* Scanner *scans* the input file character by character.
+* The result is a list of *tokens*, the smallest units in a compiler, to feed into the parser.
 * Token can be things like: identifier, reserved keyword, number, string, single character, operator, etc.
-* Note that scanner just "reads" the characters. It doesn't understand anything about the semantic meaning of the input file. Errors occur during this stage are mostly about finishing a token. For example, missing closing `*/` of a block comment, missing closing double quote of a string, etc.
+* Note that scanner just *reads* the characters. It doesn't understand anything about the semantic meaning of the input file. Errors occur during this stage are mostly about finishing a token. For example, missing closing `*/` of a block comment, missing closing double quote of a string, etc.
 
 ## Important files:
 * **error.h** and **error.c**
