@@ -2,12 +2,12 @@
 
 * Parser *parses* the tokens scanned by the scanner.
 * For each token, the parser checks with the language grammar in `projectLanguageDescription.pdf` file. From there, the parser knows what token to expect next. If the next token is not what was expected, the parser throws a parsing error. For example,
-    - If the current token is the keyword `if`, the parser expects the next token to be a opening parenthesis `(`.
-    - If the current token is the keyword `program`, the parser expects the next token to be an identifier.
+    - If the current token is the keyword `if`, the parser expects the next token to be a opening parenthesis `(`, then an assignment statement.
+    - If the current token is the keyword `program`, the parser expects the next token to be an identifier, then the `is` keyword.
 
-* In some compiler, the parser builds a data structure calls an *Abstract Syntax Tree* as it parses. The AST keeps track of different statements, functions in the code file and their dependencies. For example, a comparison statement would need two terms and a function would possibly need a list of parameters. In the AST, the terms are children of the comparison statement node, and each parameter is a child of the function's node. The purpose of the AST is to make semantic checking and code generation steps easier.
+* In some compiler, the parser builds a data structure called an *Abstract Syntax Tree* as it parses. The AST keeps track of different types of token in the code file and their dependencies. For example, a comparison statement would need two terms and a function would possibly need a list of parameters. In the AST, the terms are children of the comparison statement node, and each parameter is a child of the function's node. The purpose of the AST is to make semantic checking and code generation steps easier.
 
-* This compiler doesn't build an AST, however. Type checking and code generation is implemented in the parser.
+* This compiler doesn't build an AST, however. Type checking and code generation is implemented right in the parser.
 
 ## Important files:
 
