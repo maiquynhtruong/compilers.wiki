@@ -7,7 +7,7 @@
 ## Important files:
 
 All files from `parser/` folder are transferred here and improved upon. This article only lists the difference:
-* **semantics.h** and **semantics.c** includes functions to check if an identifier is declared, and functions to check if a token's type belong to the expected type.
+* **semantics.h** and **semantics.c** includes functions to check if an identifier is new, if it is declared, and functions to check if a token's type belongs to the expected type.
 
 ## How to run:
 
