@@ -108,40 +108,59 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     - `LLVMBuildGlobalStringPtr(builder, "Hello world", "")` to create a string given a constant C string. However, to declare a string variable (*uninitialized*), use `LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH)` to create a character array (a string) with `MAX_STRING_LENGTH` size.
 
 - To declare a **variable** from an **identifier**, here is the cleaned-up code snippet from `declare_entry()` in `code_gen/symbol_table.c`, since *actions speak louder than words* and *code speaks louder than documentation* (I made the last one up):
+    - Variables can either be local or global. Luckily, LLVM has support for building global variables.
+        - First check whether a variable declaration is global:
+        ```
+        if (symbolTable->currentScope == NULL || isGlobal) {
+        ```
 
-```
-if (symbolTable->currentScope == NULL || isGlobal) {
-	if (typeClass == TC_STRING) {
-		typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
-	} else if (sizeRef != NULL) {
-		long long size = LLVMConstIntGetSExtValue(sizeRef);
-		typeRef = LLVMArrayType(typeRef, (int) size);
-	}
+        - Unfortunately, LLVM C doesn't have builtin support for arrays and strings like LLVM C++, so we need create ourselves:
+        ```
+    	if (typeClass == TC_STRING) {
+    		typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
+    	} else if (sizeRef != NULL) {
+    		long long size = LLVMConstIntGetSExtValue(sizeRef);
+    		typeRef = LLVMArrayType(typeRef, (int) size);
+    	}
+        ```
+        - Now we have the type of the variable, we can declare it!
+        ```
+    	address = LLVMAddGlobal(module, typeRef, "global_decl");
+    	valueRef = address;
+        ```
+        `LLVMAddGlobal()` adds a variable to the global scope, which is the top of the generated IR file. The function returns the address of the variable in memory, much like calling `LLVMBuildAlloca()`.
 
-	address = LLVMAddGlobal(module, typeRef, "global_decl");
-	valueRef = address;
+        - For bookkeeping, add the declaration to the global entry list and find its scope:
+        ```
+    	list = &(symbolTable->globalEntryList);
+    	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
+        ```
+    - If the variable is local, we also have to find the variable's type.
 
-	list = &(symbolTable->globalEntryList);
-	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
-} else {
-	switch (entryType) {
-		case ET_VARIABLE:
-			if (typeClass == TC_STRING) {
-				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
-			} else if (sizeRef != NULL) {
-				long long size = LLVMConstIntGetSExtValue(sizeRef);
-				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
-				typeRef = LLVMArrayType(typeRef, (int) size);
-			} else {
-				address = LLVMBuildAlloca(builder, typeRef, entry->name);
-			}
+        - But now we need to call `LLVMBuildAlloca()` or `LLVMBuildArrayAlloca()`, respectively:
 
-			valueRef = address;
-			scope = symbolTable->currentScope;
-			list = &(symbolTable->currentScope->entryList);
-			break;
+        ```
+        } else {
+        	switch (entryType) {
+        		case ET_VARIABLE:
+        			if (typeClass == TC_STRING) {
+        				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
+        			} else if (sizeRef != NULL) {
+        				long long size = LLVMConstIntGetSExtValue(sizeRef);
+        				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
+        				typeRef = LLVMArrayType(typeRef, (int) size);
+        			} else {
+        				address = LLVMBuildAlloca(builder, typeRef, entry->name);
+        			}
+        ```
+        - Same thing with bookkeeping:
+        ```
+        			valueRef = address;
+        			scope = symbolTable->currentScope;
+        			list = &(symbolTable->currentScope->entryList);
+        			break;
 
-```
+        ```
 - To create a **procedure**, it is surprisingly not that difficult.
     - First, the procedure's **parameters** should be parsed
     - The procedure is declared with `LLVMFunctionType()`, which returns a `LLVMTypeRef`.
