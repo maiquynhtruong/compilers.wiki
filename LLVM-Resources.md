@@ -15,6 +15,25 @@ Therefore, I would like to document some important methods in the LLVM C API, so
 * **Builder**: `LLVMBuilderRef`
 
 ## Setup and initialization
+* I struggled for a while before I found flags that work. Please checkout the `Makefile` (I still don't understand everything)
+* I used `clang++` to compile, with flags `llvm-config --cxxflags --ldflags --system-libs --libs core mcjit native executionengine`
+* I used `llvm-dis` to *disasemble* bitcode to IR form. View it in a `.ll` file.
+* Lots of setup is done in code (file `codegen.c`) also:
+    - Module is created with `LLVMModuleCreateWithName(file_name)`
+    - Builder is created with `LLVMCreateBuilder()`
+    - Then the `parse()` function starts everything!
+    - If a module has been generated with no scan/parse errors, verify it with `LLVMVerifyModule()`
+    - Initialize things like so:
+        ```
+        LLVMLinkInMCJIT();
+        LLVMInitializeNativeTarget();
+        LLVMInitializeNativeAsmPrinter();
+        LLVMInitializeNativeAsmParser();
+        if (LLVMCreateExecutionEngineForModule(&engine, module, &error) != 0) {
+            fprintf(stderr, "failed to create execution engine\n");
+            abort();
+        }
+        ```
 
 ## Debugging:
 
@@ -140,26 +159,22 @@ Therefore, I would like to document some important methods in the LLVM C API, so
         - But now we need to call `LLVMBuildAlloca()` or `LLVMBuildArrayAlloca()`, respectively:
 
         ```
-        } else {
-        	switch (entryType) {
-        		case ET_VARIABLE:
-        			if (typeClass == TC_STRING) {
-        				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
-        			} else if (sizeRef != NULL) {
-        				long long size = LLVMConstIntGetSExtValue(sizeRef);
-        				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
-        				typeRef = LLVMArrayType(typeRef, (int) size);
-        			} else {
-        				address = LLVMBuildAlloca(builder, typeRef, entry->name);
-        			}
+		if (typeClass == TC_STRING) {
+			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
+		} else if (sizeRef != NULL) {
+			long long size = LLVMConstIntGetSExtValue(sizeRef);
+			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
+			typeRef = LLVMArrayType(typeRef, (int) size);
+		} else {
+			address = LLVMBuildAlloca(builder, typeRef, entry->name);
+		}
         ```
         - Same thing with bookkeeping:
         ```
-        			valueRef = address;
-        			scope = symbolTable->currentScope;
-        			list = &(symbolTable->currentScope->entryList);
-        			break;
-
+		valueRef = address;
+		scope = symbolTable->currentScope;
+		list = &(symbolTable->currentScope->entryList);
+		break;
         ```
 - To create a **procedure**, it is surprisingly not that difficult.
     - First, the procedure's **parameters** should be parsed
