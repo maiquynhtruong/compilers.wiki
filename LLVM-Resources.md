@@ -34,7 +34,8 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     ```
 
 - **If statement** and **for loop** are more tricky. Luckily, I found a lot of projects/tutorial online that demonstrate how to do conditional branching in LLVM.
-    - Tutorial/code snippets on if statement generation with LLVM are [here](https://gist.github.com/GabrielL/715192),
+    - Tutorial/code snippets on loop and branch generation with LLVM are [here](https://gist.github.com/GabrielL/715192), [here](http://www.duskborn.com/adding-loops-mpc-llvm-for-the-neil-language-5/), [here](https://www.snip2code.com/Snippet/1324760/JIT-Compile-a-For-loop-using-the-LLVM-3-), and [there](https://blog.ulysse.io/post/a-toy-front-end-for-llvm-written-in-rust/).
+    - Some example code uses something called *phi node*, a builtin feature of LLVM. You can read more about it online, espcially [here](https://stackoverflow.com/questions/11485531/what-exactly-phi-instruction-does-and-how-to-use-it-in-llvm).
 
     - Here's my take, from `parse_if_statement()` in `parser.c`.
         - First create basic blocks for then, else, and merge (thatthen and else blocks will merge into):
@@ -46,26 +47,12 @@ Therefore, I would like to document some important methods in the LLVM C API, so
         mergeBlock = LLVMAppendBasicBlock(scope, "merge");
         ```
 
-        - Then parse the condition:
-
-        ```
-        condition = parse_expression();
-
-        if (LLVMIsConstant(condition->valueRef)) {
-            if (condition->typeClass == TC_INT) condition->typeClass = TC_BOOL;
-            condition->valueRef = LLVMBuildICmp(builder, LLVMIntNE, condition->valueRef, LLVMConstInt(LLVMInt32Type(), 0, 0), "cond != 0?");
-        }
-
-        conditionValue = condition->valueRef;
-        ```
-
         - The branch instruction specifies where to branch if condition is evaluated to true and false:
-
         ```
         LLVMBuildCondBr(builder, conditionValue, thenBlock, elseBlock);
         ```
 
-        - Now we only need to build the then and possibly else blocks. Note that:
+        - Now we only need to build the `then` and possibly `else` blocks. Note that:
             - The two basic blocks should branch to `mergeBlock` as their exits
             - Even if there are return statement in then or else block, return statement shouldn't be generated there. Returns should go to `mergeBlock` instead. This is to avoid the case when code is still being generated after return instruction (LLVM will get angry about that). The most obvious example is the branch statement generated after return, therefore the check for `returnEnd` in this code.
         ```
@@ -83,7 +70,33 @@ Therefore, I would like to document some important methods in the LLVM C API, so
         LLVMPositionBuilderAtEnd(builder, mergeBlock);
         ```
         Statements after the if statement is generated starting from here.
-        
+
+    - My take on for loop is in `parse_loop_statement()`, also in `parser.c`:
+        - First, create basic blocks for start of loop, loop body, and end of loop:
+        ```
+        LLVMValueRef scope = LLVMGetNamedFunction(module, symbolTable->currentScope->name);
+        startBlock = LLVMAppendBasicBlock(scope, "start_loop");
+        loopBlock = LLVMAppendBasicBlock(scope, "loop");
+        endBlock = LLVMAppendBasicBlock(scope, "end_loop");
+        ```
+
+        - Assignment and expression should be parsed, so that a conditional branch instruction can decide where to go:
+        ```
+        LLVMBuildCondBr(builder, conditionValue, loopBlock, endBlock);
+        ```
+
+        - Now we are good to build the loop body and loop end blocks. Note that:
+            - Unlike the if condition, at the end of the loop body it branches back to start of loop
+            - Only when the conditional branch in start of loop evaluates the condition to false can we branch to end of loop.
+
+        ```
+            LLVMPositionBuilderAtEnd(builder, loopBlock);
+            if (look_ahead->type != K_END) {
+                parse_statement_list(scope, &returnEnd);
+                if (!returnEnd) LLVMBuildBr(builder, startBlock);
+            }
+        ```
+
 - **return** statement is built with a call to `LLVMBuildRetVoid()`
 
 - Types like **integer**, **float**, **string**, **bool**, **char** are built by calling `LLVM*Type()` to declare the type. For example: `LLVMInt32Type()` to create a 32-bit integer type. The documentation for types are [here](http://llvm.org/doxygen/group__LLVMCCoreType.html). Note that these are just `LLVMTypeRef` objects (they are just types). To create `LLVMValueRef`, use:
@@ -94,37 +107,37 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     - `LLVMArrayType(LLVMInt32Type(), (int) size)` to create an *array type* of a given type (`int` here) and size
     - `LLVMBuildGlobalStringPtr(builder, "Hello world", "")` to create a string given a constant C string. However, to declare a string variable (*uninitialized*), use `LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH)` to create a character array (a string) with `MAX_STRING_LENGTH` size.
 
-- To declare a **variable** from an **identifier**, here is the code snippet from `declare_entry()` in `code_gen/symbol_table.c`, since *actions speak louder than words* and *code speaks louder than documentation* (I made the last one up):
+- To declare a **variable** from an **identifier**, here is the cleaned-up code snippet from `declare_entry()` in `code_gen/symbol_table.c`, since *actions speak louder than words* and *code speaks louder than documentation* (I made the last one up):
 
 ```
 if (symbolTable->currentScope == NULL || isGlobal) {
-	if (entry->typeAST->typeClass == TC_STRING) {
-		entry->typeAST->typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
-	} else if (entry->typeAST->sizeRef != NULL) {
-		long long size = LLVMConstIntGetSExtValue(entry->typeAST->sizeRef);
-		entry->typeAST->typeRef = LLVMArrayType(entry->typeAST->typeRef, (int) size);
+	if (typeClass == TC_STRING) {
+		typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
+	} else if (sizeRef != NULL) {
+		long long size = LLVMConstIntGetSExtValue(sizeRef);
+		typeRef = LLVMArrayType(typeRef, (int) size);
 	}
 
-	entry->typeAST->address = LLVMAddGlobal(module, entry->typeAST->typeRef, "global_decl");
-	entry->typeAST->valueRef = entry->typeAST->address;
+	address = LLVMAddGlobal(module, typeRef, "global_decl");
+	valueRef = address;
 
 	list = &(symbolTable->globalEntryList);
-	if (entry->entryType == ET_PROCEDURE) entry->procAST->scope->outerScope = symbolTable->currentScope;
+	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
 } else {
-	switch (entry->entryType) {
+	switch (entryType) {
 		case ET_VARIABLE:
-			if (entry->typeAST->typeClass == TC_STRING) {
-				entry->typeAST->address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
-			} else if (entry->typeAST->sizeRef != NULL) {
-				long long size = LLVMConstIntGetSExtValue(entry->typeAST->sizeRef);
-				entry->typeAST->address = LLVMBuildArrayAlloca(builder, LLVMArrayType(entry->typeAST->typeRef, (int) size), NULL, entry->name);
-				entry->typeAST->typeRef = LLVMArrayType(entry->typeAST->typeRef, (int) size);
+			if (typeClass == TC_STRING) {
+				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
+			} else if (sizeRef != NULL) {
+				long long size = LLVMConstIntGetSExtValue(sizeRef);
+				address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
+				typeRef = LLVMArrayType(typeRef, (int) size);
 			} else {
-				entry->typeAST->address = LLVMBuildAlloca(builder, entry->typeAST->typeRef, entry->name);
+				address = LLVMBuildAlloca(builder, typeRef, entry->name);
 			}
 
-			entry->typeAST->valueRef = entry->typeAST->address;
-			entry->varAST->scope = symbolTable->currentScope;
+			valueRef = address;
+			scope = symbolTable->currentScope;
 			list = &(symbolTable->currentScope->entryList);
 			break;
 
@@ -145,15 +158,15 @@ if (symbolTable->currentScope == NULL || isGlobal) {
     ```
     - Each param needs to be allocated in memory and loaded into its memory.
     ```
-    if (entry->typeAST->typeClass == TC_STRING) {
-        entry->typeAST->address = LLVMBuildAlloca(builder, LLVMInt8Type(), entry->name);
+    if (typeClass == TC_STRING) {
+        address = LLVMBuildAlloca(builder, LLVMInt8Type(), name);
 	} else if (entry->typeAST->sizeRef != NULL) {
-        entry->typeAST->address = LLVMBuildAlloca(builder, entry->typeAST->typeRef, entry->name);
-        entry->typeAST->typeRef = LLVMPointerType(entry->typeAST->typeRef, 0);
+        address = LLVMBuildAlloca(builder, typeRef, name);
+        typeRef = LLVMPointerType(typeRef, 0);
 	} else {
-		entry->typeAST->address = LLVMBuildAlloca(builder, entry->typeAST->typeRef, entry->name);
+		address = LLVMBuildAlloca(builder, typeRef, name);
 	}
-    LLVMBuildStore(builder, curParam, entry->typeAST->address);
+    LLVMBuildStore(builder, curParam, address);
     ```
 
     - At the end, a return statement must be generated to exit the function's basic block (and possibly back into global scope).
