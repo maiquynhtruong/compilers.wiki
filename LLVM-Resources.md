@@ -109,11 +109,11 @@ Therefore, I would like to document some important methods in the LLVM C API, so
             - Only when the conditional branch in start of loop evaluates the condition to false can we branch to end of loop.
 
         ```
-            LLVMPositionBuilderAtEnd(builder, loopBlock);
-            if (look_ahead->type != K_END) {
-                parse_statement_list(scope, &returnEnd);
-                if (!returnEnd) LLVMBuildBr(builder, startBlock);
-            }
+        LLVMPositionBuilderAtEnd(builder, loopBlock);
+        if (look_ahead->type != K_END) {
+            parse_statement_list(scope, &returnEnd);
+            if (!returnEnd) LLVMBuildBr(builder, startBlock);
+        }
         ```
 
 - **return** statement is built with a call to `LLVMBuildRetVoid()`
@@ -190,7 +190,7 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     LLVMBasicBlockRef entry = LLVMAppendBasicBlock(proc_value, proc_name);
     LLVMPositionBuilderAtEnd(builder, entry);
     ```
-    - Each param needs to be allocated in memory and loaded into its memory.
+    - Each param needs to be allocated in memory and store into its address.
     ```
     if (typeClass == TC_STRING) {
         address = LLVMBuildAlloca(builder, LLVMInt8Type(), name);
@@ -215,3 +215,25 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     ```
     LLVMPositionBuilderAtEnd(builder, LLVMGetLastBasicBlock(mainFunc));
     ```
+
+- How about **procedure calls**? 
+    - First we need to parse the arguments, match them with parameter's type. The arguments should be collected into an array of `LLVMValueRef`.
+    - After that, we only need to call 
+    ```
+    LLVMBuildCall(builder, proc, args, param_count, "proc_call")
+    ```
+- **Expressions** are more complicated, since it consists of multiple nested levels of other types. According to the language grammar:
+    - `AND` is built wih `LLVMBuildAnd(builder, arithOp1, arithOp2, "and")`
+    - `OR` is built with `LLVMBuildOr(builder, arithOp1, arithOp2, "or")`
+    - `NOT` is built with `LLVMBuildNot(builder, expType->valueRef, "not")`
+    - Addition is built with `LLVMBuildAdd(builder, relation1, relation2, "add")`
+    - Subtraction is built with `LLVMBuildSub(builder, relation1, relation2, "sub")`
+    - Multiplication is built with `LLVMBuildMul(builder, factor1, factor2, "mul")`
+    - Division is built with `LLVMBuildSDiv(builder, factor1, factor2, "div")`
+    - Relational operators are built like so
+        - `<` is built with `LLVMBuildICmp(builder, LLVMIntSLT, term1, term2, "lt")`
+        - `>=` is built with `LLVMBuildICmp(builder, LLVMIntSLE, term1, term2, "lteq")`
+        - `<=` is built with `LLVMBuildICmp(builder, LLVMIntSGT, term1, term2, "gt")`
+        - `>` is built with `LLVMBuildICmp(builder, LLVMIntSGE, term1, term2, "gteq")`
+        - `==` is built with `LLVMBuildICmp(builder, LLVMIntEQ, term1, term2, "eq")`
+        - `!=` is built with `LLVMBuildICmp(builder, LLVMIntNE, term1, term2, "neq")`
