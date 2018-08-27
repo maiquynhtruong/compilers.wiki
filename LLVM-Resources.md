@@ -42,7 +42,24 @@ Therefore, I would like to document some important methods in the LLVM C API, so
     - `LLVMPrintValueToString(LLVMValueRef valueRef)` prints out the value of `LLVMValueRef` object in LLVM IR. If this `LLVMValueRef` object is a function or program, the whole function or program is printed out, too.
     - `LLVMPrintModuleToString(LLVMModuleRef moduleRef)` prints out the whole module.
 
-## Language grammar rules
+## Architecture
+
+- A token should hold an `LLVMValueRef` to the value it contains, an `LLVMValueRef` to its address in memory, and `LLVMTypeRef` that indicates its type. In my implementation, a token object also has a `TypeClass` enum (for switch statements), a `ParamType` in case the token is a parameter, and an `LLVMValueRef` that holds the size in case the token represents an array.
+
+In my code, the `struct TypeAST` (file `symbol_table.h`) is a good example:
+
+```
+typedef struct TypeAST {
+    TypeClass typeClass;
+    LLVMTypeRef typeRef;
+    LLVMValueRef valueRef;
+    ParamType paramType;
+    LLVMValueRef address;
+    LLVMValueRef sizeRef;
+} TypeAST;
+```
+
+## LLVM Syntaxes to generate code in accordance with language grammar rules
 - **global** keyword is used to declare a procedure or variable at the global scope. Call `LLVMAddGlobal()` with a type to declare in global scope.
 
 - **begin** and **end**: are only used to generate blocks for program and procedures. Therefore, a new `LLVMBasicBlock` has to be created and `LLVMAppendBasicBlock()` should be called in order to tell the builder to start building at a new basic block.
