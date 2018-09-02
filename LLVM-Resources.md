@@ -255,18 +255,19 @@ typedef struct TypeAST {
         - `==` is built with `LLVMBuildICmp(builder, LLVMIntEQ, term1, term2, "eq")`
         - `!=` is built with `LLVMBuildICmp(builder, LLVMIntNE, term1, term2, "neq")`
 
-- **Builtin functions** are created just like other functions. However, they must be created and declared in the symbol table before parsing the program. In our language, there are two *kinds* of builtin functions: Functions that print, and functions that read. Functions that print starts with `put`, like `putBool()`, `putInteger()`, etc. Functions that read starts with `get`, like `getInteger()`, `getChar()`, etc. Internally, they make a call to either `printf` or `scanf` in `C` with the appropriate format strings. In code, builtin functions are created by calling `create_builtin_function()` in `symbol_table.c`.
+- **Builtin functions** are created just like other functions. However, they must be created and declared in the symbol table before parsing the program.
+    - In our language, there are two *kinds* of builtin functions: Functions that print, and functions that read. Functions that print starts with `put`, like `putBool()`, `putInteger()`, etc. Functions that read starts with `get`, like `getInteger()`, `getChar()`, etc. Internally, they make a call to either `printf` or `scanf` in `C` with the appropriate format strings. In code, builtin functions are created by calling `create_builtin_function()` in `symbol_table.c`.
 
-In order to call extern C library functions from LLVM, those functions also have to be declared and added. The only difference is the LLVM compiler will go up the chain to C library to check for the name of the function. In the file `code_gen.c`, external functions are declared like so (idea is taken from this [StackOverflow answer](https://stackoverflow.com/questions/1061753/how-can-i-implement-a-string-data-type-in-llvm)):
-```
-void codegen_extern_decl() {
+    - In order to call extern C library functions from LLVM, those functions also have to be declared and added. The only difference is the LLVM compiler will go up the chain to C library to check for the name of the function. In the file `code_gen.c`, external functions are declared like so (idea is taken from this [StackOverflow answer](https://stackoverflow.com/questions/1061753/how-can-i-implement-a-string-data-type-in-llvm)):
+    ```
+    void codegen_extern_decl() {
 
-    LLVMTypeRef param_types[] = { LLVMPointerType(LLVMInt8Type(), 0) };
+        LLVMTypeRef param_types[] = { LLVMPointerType(LLVMInt8Type(), 0) };
 
-    LLVMTypeRef llvm_printf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
-    llvm_printf = LLVMAddFunction(module, "printf", llvm_printf_type);
+        LLVMTypeRef llvm_printf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
+        llvm_printf = LLVMAddFunction(module, "printf", llvm_printf_type);
 
-    LLVMTypeRef llvm_scanf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
-    llvm_scanf = LLVMAddFunction(module, "scanf", llvm_scanf_type);
-}
-```
+        LLVMTypeRef llvm_scanf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
+        llvm_scanf = LLVMAddFunction(module, "scanf", llvm_scanf_type);
+    }
+    ```
