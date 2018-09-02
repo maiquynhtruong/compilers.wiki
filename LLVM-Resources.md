@@ -152,46 +152,46 @@ typedef struct TypeAST {
 
         - Unfortunately, LLVM C doesn't have builtin support for arrays and strings like LLVM C++, so we need create ourselves:
         ```
-    	if (typeClass == TC_STRING) {
-    		typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
-    	} else if (sizeRef != NULL) {
-    		long long size = LLVMConstIntGetSExtValue(sizeRef);
-    		typeRef = LLVMArrayType(typeRef, (int) size);
-    	}
+      	if (typeClass == TC_STRING) {
+      		typeRef = LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH);
+      	} else if (sizeRef != NULL) {
+      		long long size = LLVMConstIntGetSExtValue(sizeRef);
+      		typeRef = LLVMArrayType(typeRef, (int) size);
+      	}
         ```
         - Now we have the type of the variable, we can declare it!
         ```
-    	address = LLVMAddGlobal(module, typeRef, "global_decl");
-    	valueRef = address;
+      	address = LLVMAddGlobal(module, typeRef, "global_decl");
+      	valueRef = address;
         ```
         `LLVMAddGlobal()` adds a variable to the global scope, which is the top of the generated IR file. The function returns the address of the variable in memory, much like calling `LLVMBuildAlloca()`.
 
         - For bookkeeping, add the declaration to the global entry list and find its scope:
         ```
-    	list = &(symbolTable->globalEntryList);
-    	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
+      	list = &(symbolTable->globalEntryList);
+      	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
         ```
     - If the variable is local, we also have to find the variable's type.
 
         - But now we need to call `LLVMBuildAlloca()` or `LLVMBuildArrayAlloca()`, respectively:
 
         ```
-		if (typeClass == TC_STRING) {
-			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
-		} else if (sizeRef != NULL) {
-			long long size = LLVMConstIntGetSExtValue(sizeRef);
-			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
-			typeRef = LLVMArrayType(typeRef, (int) size);
-		} else {
-			address = LLVMBuildAlloca(builder, typeRef, entry->name);
-		}
+    		if (typeClass == TC_STRING) {
+    			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(LLVMInt8Type(), MAX_STRING_LENGTH), NULL, entry->name);
+    		} else if (sizeRef != NULL) {
+    			long long size = LLVMConstIntGetSExtValue(sizeRef);
+    			address = LLVMBuildArrayAlloca(builder, LLVMArrayType(typeRef, (int) size), NULL, entry->name);
+    			typeRef = LLVMArrayType(typeRef, (int) size);
+    		} else {
+    			address = LLVMBuildAlloca(builder, typeRef, entry->name);
+    		}
         ```
         - Same thing with bookkeeping:
         ```
-		valueRef = address;
-		scope = symbolTable->currentScope;
-		list = &(symbolTable->currentScope->entryList);
-		break;
+    		valueRef = address;
+    		scope = symbolTable->currentScope;
+    		list = &(symbolTable->currentScope->entryList);
+    		break;
         ```
 - To create a **procedure**, it is surprisingly not that difficult.
     - First, the procedure's **parameters** should be parsed
@@ -211,12 +211,12 @@ typedef struct TypeAST {
     ```
     if (typeClass == TC_STRING) {
         address = LLVMBuildAlloca(builder, LLVMInt8Type(), name);
-	} else if (entry->typeAST->sizeRef != NULL) {
-        address = LLVMBuildAlloca(builder, typeRef, name);
-        typeRef = LLVMPointerType(typeRef, 0);
-	} else {
-		address = LLVMBuildAlloca(builder, typeRef, name);
-	}
+  	} else if (entry->typeAST->sizeRef != NULL) {
+          address = LLVMBuildAlloca(builder, typeRef, name);
+          typeRef = LLVMPointerType(typeRef, 0);
+  	} else {
+  		address = LLVMBuildAlloca(builder, typeRef, name);
+  	}
     LLVMBuildStore(builder, curParam, address);
     ```
 
@@ -233,9 +233,9 @@ typedef struct TypeAST {
     LLVMPositionBuilderAtEnd(builder, LLVMGetLastBasicBlock(mainFunc));
     ```
 
-- How about **procedure calls**? 
+- How about **procedure calls**?
     - First we need to parse the arguments, match them with parameter's type. The arguments should be collected into an array of `LLVMValueRef`.
-    - After that, we only need to call 
+    - After that, we only need to call
     ```
     LLVMBuildCall(builder, proc, args, param_count, "proc_call")
     ```
@@ -247,10 +247,26 @@ typedef struct TypeAST {
     - Subtraction is built with `LLVMBuildSub(builder, relation1, relation2, "sub")`
     - Multiplication is built with `LLVMBuildMul(builder, factor1, factor2, "mul")`
     - Division is built with `LLVMBuildSDiv(builder, factor1, factor2, "div")`
-    - Relational operators are built like so
+    - Relational operators are built like so:
         - `<` is built with `LLVMBuildICmp(builder, LLVMIntSLT, term1, term2, "lt")`
         - `>=` is built with `LLVMBuildICmp(builder, LLVMIntSLE, term1, term2, "lteq")`
         - `<=` is built with `LLVMBuildICmp(builder, LLVMIntSGT, term1, term2, "gt")`
         - `>` is built with `LLVMBuildICmp(builder, LLVMIntSGE, term1, term2, "gteq")`
         - `==` is built with `LLVMBuildICmp(builder, LLVMIntEQ, term1, term2, "eq")`
         - `!=` is built with `LLVMBuildICmp(builder, LLVMIntNE, term1, term2, "neq")`
+
+- **Builtin functions** are created just like other functions. However, they must be created and declared in the symbol table before parsing the program. In our language, there are two *kinds* of builtin functions: Functions that print, and functions that read. Functions that print starts with `put`, like `putBool()`, `putInteger()`, etc. Functions that read starts with `get`, like `getInteger()`, `getChar()`, etc. Internally, they make a call to either `printf` or `scanf` in `C` with the appropriate format strings. In code, builtin functions are created by calling `create_builtin_function()` in `symbol_table.c`.
+
+In order to call extern C library functions from LLVM, those functions also have to be declared and added. The only difference is the LLVM compiler will go up the chain to C library to check for the name of the function. In the file `code_gen.c`, external functions are declared like so (idea is taken from this [StackOverflow answer](https://stackoverflow.com/questions/1061753/how-can-i-implement-a-string-data-type-in-llvm)):
+```
+void codegen_extern_decl() {
+
+    LLVMTypeRef param_types[] = { LLVMPointerType(LLVMInt8Type(), 0) };
+
+    LLVMTypeRef llvm_printf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
+    llvm_printf = LLVMAddFunction(module, "printf", llvm_printf_type);
+
+    LLVMTypeRef llvm_scanf_type = LLVMFunctionType(LLVMInt32Type(), param_types, 0, true);
+    llvm_scanf = LLVMAddFunction(module, "scanf", llvm_scanf_type);
+}
+```
