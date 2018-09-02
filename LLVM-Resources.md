@@ -34,6 +34,17 @@ Therefore, I would like to document some important methods in the LLVM C API, so
             abort();
         }
         ```
+* Don't forget to clean up:
+    ```
+    LLVMDumpModule(module);
+    // Write out bitcode to file
+    if (LLVMWriteBitcodeToFile(module, "codegen.bc") != 0) {
+        fprintf(stderr, "error writing bitcode to file, skipping\n");
+    }
+    LLVMRemoveModule(engine, module, &module, &error);
+    LLVMDisposeBuilder(builder);
+    LLVMDisposeExecutionEngine(engine);
+    ```
 
 ## Debugging:
 
@@ -46,18 +57,18 @@ Therefore, I would like to document some important methods in the LLVM C API, so
 
 - A token should hold an `LLVMValueRef` to the value it contains, an `LLVMValueRef` to its address in memory, and `LLVMTypeRef` that indicates its type. In my implementation, a token object also has a `TypeClass` enum (for switch statements), a `ParamType` in case the token is a parameter, and an `LLVMValueRef` that holds the size in case the token represents an array.
 
-In my code, the `struct TypeAST` (file `symbol_table.h`) is a good example:
+  In my code, the `struct TypeAST` (file `symbol_table.h`) is a good example:
 
-```
-typedef struct TypeAST {
-    TypeClass typeClass;
-    LLVMTypeRef typeRef;
-    LLVMValueRef valueRef;
-    ParamType paramType;
-    LLVMValueRef address;
-    LLVMValueRef sizeRef;
-} TypeAST;
-```
+  ```
+  typedef struct TypeAST {
+      TypeClass typeClass;
+      LLVMTypeRef typeRef;
+      LLVMValueRef valueRef;
+      ParamType paramType;
+      LLVMValueRef address;
+      LLVMValueRef sizeRef;
+  } TypeAST;
+  ```
 
 ## LLVM Syntaxes to generate code in accordance with language grammar rules
 - **global** keyword is used to declare a procedure or variable at the global scope. Call `LLVMAddGlobal()` with a type to declare in global scope.
@@ -149,7 +160,6 @@ typedef struct TypeAST {
         ```
         if (symbolTable->currentScope == NULL || isGlobal) {
         ```
-
         - Unfortunately, LLVM C doesn't have builtin support for arrays and strings like LLVM C++, so we need create ourselves:
         ```
       	if (typeClass == TC_STRING) {
@@ -172,7 +182,6 @@ typedef struct TypeAST {
       	if (entryType == ET_PROCEDURE) scope->outerScope = symbolTable->currentScope;
         ```
     - If the variable is local, we also have to find the variable's type.
-
         - But now we need to call `LLVMBuildAlloca()` or `LLVMBuildArrayAlloca()`, respectively:
 
         ```
